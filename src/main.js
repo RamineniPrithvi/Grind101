@@ -39,7 +39,7 @@ async function main() {
     try { await backend.signIn(); start(); }
     catch (e) {
       const msg = String(e && (e.message || e.code) || "");
-      err.textContent = /cancel|closed|popup/i.test(msg) ? "Sign-in was cancelled." : "Couldn't sign in. Check your connection and try again.";
+      err.textContent = /cancel|closed|popup/i.test(msg) ? "Sign-in was cancelled." : "Couldn't sign in. Details: " + msg.slice(0, 220) + (e && e.code && msg.indexOf(e.code) < 0 ? " (" + e.code + ")" : "");
       console.error(e);
     } finally { btn.disabled = false; }
   });
