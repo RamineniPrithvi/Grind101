@@ -1,0 +1,6 @@
+node_modules
+dist
+android
+functions/node_modules
+.firebase
+*.log
