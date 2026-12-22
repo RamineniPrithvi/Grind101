@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "1084154391689-7d2b8u1sui2dbm160ghqvbugdtbl1pkl.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.grindlog.app",
+            "certificate_hash": "5263013ab9628db5df6883d2c612e84d1ec2ee27"
+          }
+        },
+        {
           "client_id": "1084154391689-9rqntsauvn7ljc2ef5vscsh1ci3t7e7l.apps.googleusercontent.com",
           "client_type": 3
         }
