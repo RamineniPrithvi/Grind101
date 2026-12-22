@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1084154391689",
+    "project_id": "grind101-xyz",
+    "storage_bucket": "grind101-xyz.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1084154391689:android:bb9b4d505a8a5349a26a58",
+        "android_client_info": {
+          "package_name": "app.grindlog.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1084154391689-9rqntsauvn7ljc2ef5vscsh1ci3t7e7l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBPDA8KhesNkkySpNamqX2I1dcR_1k-hCQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1084154391689-9rqntsauvn7ljc2ef5vscsh1ci3t7e7l.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
