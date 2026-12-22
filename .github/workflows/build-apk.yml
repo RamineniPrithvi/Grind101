@@ -26,6 +26,13 @@ jobs:
       - name: Build
         working-directory: android
         run: ./gradlew assembleDebug
+      - name: Show signing key
+        run: |
+          echo "APK signed with:"
+          keytool -printcert -jarfile android/app/build/outputs/apk/debug/app-debug.apk | grep SHA1 || true
+          echo "Firebase file has:"
+          grep -i "certificate_hash" android/app/google-services.json || echo "NO certificate_hash FOUND"
+          grep -c "client_type" android/app/google-services.json || true
       - uses: actions/upload-artifact@v4
         with:
           name: grind-log-apk
