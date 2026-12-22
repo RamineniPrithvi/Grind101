@@ -14,7 +14,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - run: npm install
       - run: npm run build
-      - run: npx cap add android
+      - run: npx cap add android 
+      - run: sed -i 's/ext {/ext {\n    rgcfaIncludeGoogle = true/' android/variables.gradle
       - run: npx capacitor-assets generate --android
       - run: node scripts/prepare-android.mjs
       - run: npx cap sync android
