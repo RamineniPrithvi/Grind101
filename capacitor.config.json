@@ -2,9 +2,16 @@
   "appId": "app.grindlog.app",
   "appName": "Grind log",
   "webDir": "dist",
-  "backgroundColor": "#0a0a0a",
-  "server": { "androidScheme": "https" },
+  "backgroundColor": "#0b0810",
+  "server": {
+    "androidScheme": "https"
+  },
   "plugins": {
-    "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com"] }
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": [
+        "google.com"
+      ]
+    }
   }
 }
