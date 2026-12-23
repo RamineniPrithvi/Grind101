@@ -1,3 +1,5 @@
+import CONTENT from "./content-data.js";
+
 (function () {
   "use strict";
 
@@ -71,11 +73,11 @@
   /* ---------- state ---------- */
   var S = {
     ready: false, loaded: false, fresh: true, db: null, view: "tasks",
-    goals: [], days: {}, spends: {}, diet: {}, prefs: { kcal: 0, protein: 0, budget: 0, pref: "any" }, profile: undefined, myName: "",
+    goals: [], days: {}, spends: {}, diet: {}, prefs: { kcal: 0, protein: 0, budget: 0, pref: "any", remindOn: false, remindTime: "18:30" }, content: null, ahead: false, showAll: false, profile: undefined, myName: "",
     date: todayStr(), ddate: todayStr(), month: todayStr().slice(0, 7)
   };
   var refs = {}, timers = {}, inflight = {}, dirty = false, seeded = false;
-  var got = {}, need = 6;
+  var got = {}, need = 7;
   function mark(n) { if (S.loaded || got[n]) return; got[n] = 1; need--; if (need <= 0) { S.loaded = true; S.fresh = true; } }
 
   var tasksOf = function (ds) { return (S.days[ds] && S.days[ds].tasks) || []; };
@@ -146,6 +148,7 @@
   function ring(pct, size, big, text) {
     var r = size / 2 - 8, c = 2 * Math.PI * r;
     var svg = s("svg", { viewBox: "0 0 " + size + " " + size, width: size, height: size, class: "ring", role: "img", "aria-label": text });
+    svg.append(s("defs", {}, s("linearGradient", { id: "rg", x1: "0", y1: "0", x2: "1", y2: "1" }, s("stop", { offset: "0", "stop-color": "#ff7a1a" }), s("stop", { offset: "1", "stop-color": "#ff2e7e" }))));
     svg.append(s("circle", { cx: size / 2, cy: size / 2, r: r, fill: "none", "stroke-width": 9, class: "trk" }));
     svg.append(s("circle", { cx: size / 2, cy: size / 2, r: r, fill: "none", "stroke-width": 9, "stroke-linecap": "round", class: "val", style: "--full:" + c, "stroke-dasharray": c, "stroke-dashoffset": c * (1 - Math.min(pct, 1)), transform: "rotate(-90 " + size / 2 + " " + size / 2 + ")" }));
     svg.append(s("text", { x: size / 2, y: size / 2 + 9, "text-anchor": "middle", "font-size": size > 100 ? 30 : 26, text: big }));
@@ -156,7 +159,8 @@
     diet: "M12 8c-2.5-3.5-8-2-8 3 0 5 3.5 10 8 10s8-5 8-10c0-5-5.5-6.5-8-3zM12 8c0-2.5 1.2-4 3.5-5",
     spends: "M3 8h18v12H3zM3 8l2.5-4h13L21 8M16 14h2",
     goals: "M5 21V4M5 4h12l-2.5 4.5L17 13H5",
-    progress: "M4 20V11M10 20V5M16 20v-7M22 20H2"
+    progress: "M4 20V11M10 20V5M16 20v-7M22 20H2",
+    content: "M3 7.5h12v9H3zM15 10.5l6-3v9l-6-3"
   };
   function icon(name) {
     return s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, s("path", { d: P[name] }));
@@ -180,7 +184,7 @@
 
   /* ---------- views ---------- */
   var app = document.getElementById("app");
-  var TABS = [["tasks", "Tasks"], ["diet", "Diet"], ["spends", "Spends"], ["goals", "Goals"], ["progress", "Progress"]];
+  var TABS = [["tasks", "Tasks"], ["content", "Content"], ["diet", "Diet"], ["spends", "Spends"], ["goals", "Goals"], ["progress", "Progress"]];
 
   /* ---------- per-person setup ---------- */
   var W = null;
@@ -192,7 +196,7 @@
     var p = S.profile || {}, m = p.modules || {};
     W = { step: 0, d: {
       name: p.name || S.myName || "", aim: p.aim || "",
-      modules: { goals: m.goals !== false, diet: m.diet !== false, spends: m.spends !== false },
+      modules: { goals: m.goals !== false, diet: m.diet !== false, spends: m.spends !== false, content: p.modules ? m.content !== false : false },
       goals: clone(S.goals), bodyGoal: p.bodyGoal || "maintain", weight: p.weight || "",
       kcal: S.prefs.kcal || "", protein: S.prefs.protein || "", pref: pref(), budget: S.prefs.budget || ""
     } };
@@ -208,7 +212,7 @@
   function upd(fn) { var a = document.activeElement; if (a && a.blur) a.blur(); fn(); render(); }
   function go(fn) { S.fresh = true; upd(fn); }
   function finishSetup(skip) {
-    var d = W.d, mods = skip ? { goals: true, diet: true, spends: true } : d.modules;
+    var d = W.d, mods = skip ? { goals: true, diet: true, spends: true, content: true } : d.modules;
     if (!skip) {
       if (mods.goals) {
         S.goals = d.goals.filter(function (g) { return String(g.title || "").trim(); }).map(function (g) {
@@ -255,7 +259,7 @@
       card.append(h("div", { class: "q", text: "What do you want most from this year?" }), h("div", { class: "sub", text: "One line. It sits at the top of your goals. You can leave it blank." }), ai, navRow());
     } else if (key === "modules") {
       card.append(h("div", { class: "q", text: "What do you want to track?" }), h("div", { class: "sub", text: "Tasks and progress are always on. Pick what else you need." }));
-      [["goals", "Goals", "What you want to achieve, with progress counters"], ["diet", "Diet", "Meals, calories and protein, with AI help"], ["spends", "Spends", "Money you spend each month, by category"]].forEach(function (o) {
+      [["goals", "Goals", "What you want to achieve, with progress counters"], ["diet", "Diet", "Meals, calories and protein, with AI help"], ["spends", "Spends", "Money you spend each month, by category"], ["content", "Content calendar", "A day-by-day Instagram posting plan with a daily reminder"]].forEach(function (o) {
         var on = d.modules[o[0]];
         card.append(h("button", { class: "opt", "aria-pressed": on ? "true" : "false", onclick: function () { upd(function () { d.modules[o[0]] = !on; }); } },
           h("span", { class: "box", text: "\u2713" }), h("span", {}, h("b", { text: o[1] }), h("span", { class: "s", text: o[2] }))));
@@ -325,18 +329,29 @@
     var nav = document.getElementById("nav");
     var setupOn = !!(S.loaded && S.db && (W || !S.profile));
     document.body.classList.toggle("setup-on", setupOn);
-    nav.replaceChildren.apply(nav, setupOn ? [] : tabs().map(function (t) { return h("a", { href: "#" + t[0], "aria-current": S.view === t[0] ? "page" : false }, icon(t[0]), t[1]); }));
+    var tl = setupOn ? [] : tabs(), tkey = tl.map(function (t) { return t[0]; }).join();
+    if (nav.dataset.key !== tkey) {
+      nav.dataset.key = tkey;
+      nav.replaceChildren.apply(nav, tl.map(function (t) { return h("a", { href: "#" + t[0], "data-t": t[0] }, icon(t[0]), t[1]); }).concat(tl.length ? [h("i", { class: "nav-ind" })] : []));
+    }
+    nav.style.setProperty("--n", String(tl.length || 1));
+    tl.forEach(function (t, i) {
+      var a = nav.querySelector('[data-t="' + t[0] + '"]');
+      if (!a) return;
+      if (S.view === t[0]) { a.setAttribute("aria-current", "page"); nav.style.setProperty("--i", String(i)); } else a.removeAttribute("aria-current");
+    });
     document.getElementById("today-label").textContent = (S.profile && S.profile.name ? S.profile.name + " \u00B7 " : "") + parse(todayStr()).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
     var kids = [];
     if (S.ready && !S.db) kids.push(h("div", { class: "notice", text: "You're signed out or offline, so changes may not be saved. Reconnect and sign in again." }));
     var animate = S.fresh && S.loaded;
-    var v = setupOn ? viewSetup : { tasks: viewTasks, diet: viewDiet, spends: viewSpends, goals: viewGoals, progress: viewProgress }[S.view];
+    var v = setupOn ? viewSetup : { tasks: viewTasks, content: viewContent, diet: viewDiet, spends: viewSpends, goals: viewGoals, progress: viewProgress }[S.view];
     if (S.loaded) kids.push(v()); else kids.push(h("div", { class: "skel" }), h("div", { class: "skel tall" }), h("div", { class: "skel" }));
     app.className = "stack" + (animate ? " enter" : "");
     if (animate) S.fresh = false;
     app.replaceChildren.apply(app, kids);
     if (animate) countUp(app);
     popKey = null;
+    syncReminders();
   }
 
   /* ----- tasks ----- */
@@ -777,8 +792,232 @@
     var hm = h("section", { class: "card" }, h("div", { class: "head" }, h("h2", { text: "12-week activity" }), h("span", { class: "label", text: bestDay ? "Best day: " + bestDay : "" })), heatmap());
     if (!dates.length) hm.append(h("div", { class: "empty", style: "margin-top:8px", text: "Finish a task and your first square lights up." }));
     nodes.push(hm);
+    if (mod("content") && cStart()) nodes.push(recordCard());
     nodes.push(h("section", { class: "card" }, h("h2", { text: "Your setup" }), h("div", { class: "sub", style: "margin:4px 0 12px", text: "Change your name, aim, goals and targets any time." }), h("button", { class: "btn ghost", onclick: function () { W = null; startSetup(); S.fresh = true; render(); }, text: "Edit my setup" }), window.GRIND && window.GRIND.signOut ? h("button", { class: "linkbtn", style: "margin-left:14px", onclick: function () { window.GRIND.signOut(); }, text: "Sign out" }) : null));
     return h("div", { class: "stack" }, nodes);
+  }
+
+  /* ----- content calendar ----- */
+  var CD = function () { return (S.content && S.content.done) || {}; };
+  function parts(it) { return it.rest ? ["s"] : ["s", "p"]; }
+  function itemDone(it) { var d = CD()[it.id] || {}; return parts(it).every(function (k) { return !!d[k]; }); }
+  function itemDate(it) { var d = CD()[it.id] || {}, m = ""; parts(it).forEach(function (k) { if (d[k] && d[k] > m) m = d[k]; }); return m; }
+  function cStart() { return (S.content && S.content.start) || null; }
+  function cursor() { for (var i = 0; i < CONTENT.length; i++) if (!itemDone(CONTENT[i])) return i; return -1; }
+  function dayIdx(ds) { var st = cStart(); return st ? Math.round((parse(ds) - parse(st)) / 864e5) : -1; }
+  function shortDate(ds) { return parse(ds).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); }
+  // The day an item will land on if you keep going one a day from now.
+  function projDate(it) { var base = doneToday() && !S.ahead ? addDays(todayStr(), 1) : todayStr(); return addDays(base, CONTENT.indexOf(it) - cursor()); }
+  function itemTitle(it) { return it.post || it.hook; }
+  function doneCount() { return CONTENT.filter(itemDone).length; }
+  function doneToday() { var t = todayStr(); return CONTENT.some(function (it) { return itemDone(it) && itemDate(it) === t; }); }
+  function editContent(fn) {
+    var c = clone(S.content || { done: {} }); c.done = c.done || {}; fn(c); S.content = c;
+    persist("content", function () { return refs.content; }, function () { return clone(S.content); });
+  }
+  function dayStatus(d) {
+    var comp = 0, some = 0;
+    CONTENT.forEach(function (it) {
+      var dn = CD()[it.id] || {};
+      parts(it).forEach(function (k) { if (dn[k] === d) some++; });
+      if (itemDone(it) && itemDate(it) === d) comp++;
+    });
+    if (comp) return "done";
+    if (some) return "partial";
+    return d < todayStr() ? "skipped" : "today";
+  }
+  function dayList() {
+    var st = cStart(); if (!st) return [];
+    var end = todayStr();
+    if (cursor() < 0) { var m = st; CONTENT.forEach(function (it) { var d = itemDate(it); if (d > m) m = d; }); if (m < end) end = m; }
+    var out = [], d = st;
+    while (d <= end && out.length < 400) { out.push([d, dayStatus(d)]); d = addDays(d, 1); }
+    return out;
+  }
+  function contentStats() {
+    var l = dayList(), done = 0, skipped = 0, best = 0, run = 0, cur = 0;
+    l.forEach(function (x) {
+      if (x[1] === "done") { done++; run++; if (run > best) best = run; }
+      else if (x[1] === "skipped" || (x[1] === "partial" && x[0] < todayStr())) { skipped++; run = 0; }
+    });
+    for (var i = l.length - 1; i >= 0; i--) {
+      if (l[i][1] === "done") cur++;
+      else if (l[i][0] === todayStr()) continue;
+      else break;
+    }
+    return { done: done, skipped: skipped, cur: cur, best: best, days: l.length };
+  }
+  function toggleRow(it, key) {
+    var was = itemDone(it);
+    popKey = "t" + it.id + key;
+    editContent(function (c) {
+      var o = c.done[it.id] || {};
+      if (o[key]) delete o[key]; else o[key] = todayStr();
+      if (Object.keys(o).length) c.done[it.id] = o; else delete c.done[it.id];
+    });
+    render();
+    if (!was && itemDone(it)) { S.ahead = false; celebrate(it); }
+  }
+  function undoLast() {
+    var last = null;
+    CONTENT.forEach(function (it) { if (itemDone(it) && (!last || itemDate(it) >= itemDate(last))) last = it; });
+    if (!last) return;
+    editContent(function (c) { delete c.done[last.id]; });
+    S.ahead = false; render();
+    toast("Undid \u201C" + itemTitle(last) + "\u201D");
+  }
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast("Caption copied"); }, function () { toast("Couldn't copy. Select the text instead."); });
+    else toast("Couldn't copy. Select the text instead.");
+  }
+
+  /* pop-up when the day's task is finished */
+  function celebrate(it) {
+    var m = document.getElementById("modal"); if (!m) return;
+    var st = contentStats(), next = [], i = cursor();
+    for (; i >= 0 && i < CONTENT.length && next.length < 3; i++) if (!itemDone(CONTENT[i])) next.push(CONTENT[i]);
+    var conf = h("div", { class: "confetti", "aria-hidden": "true" });
+    var cols = ["#ff7a1a", "#ff2e7e", "#ffd166", "#8b7bff", "#ffffff"];
+    for (var c = 0; c < 34; c++) conf.append(h("i", { style: "--x:" + (Math.random() * 100).toFixed(1) + "%;--r:" + Math.round(Math.random() * 720 - 360) + "deg;--d:" + (Math.random() * 0.5).toFixed(2) + "s;--t:" + (1.6 + Math.random() * 1.3).toFixed(2) + "s;--c:" + cols[c % cols.length] }));
+    var close = function () { m.hidden = true; m.replaceChildren(); };
+    var box = h("div", { class: "mbox", role: "dialog", "aria-modal": "true", "aria-label": "Daily task done" },
+      h("div", { class: "mcheck" }, "\u2713"),
+      h("h2", { text: next.length ? "Daily task done" : "Calendar complete" }),
+      h("div", { class: "sub", text: "\u201C" + itemTitle(it) + "\u201D is wrapped." + (st.cur > 1 ? " " + st.cur + " days in a row." : "") }),
+      next.length ? h("div", { class: "nextlist" }, h("div", { class: "label", text: "Next tasks" }),
+        next.map(function (n, k) { return h("div", { class: "nx" }, h("span", { class: "k", text: String(k + 1) }), h("span", { class: "tt" }, h("b", { text: itemTitle(n) }), h("span", { class: "s", text: n.rest ? "Rest day: plan and edit" : n.training })), h("span", { class: "dt", text: shortDate(projDate(n)) })); })) : h("div", { class: "sub", text: "You followed the whole plan. Time to plan the next one." }),
+      h("button", { class: "btn", onclick: close, text: "Got it" }));
+    m.replaceChildren(conf, box); m.hidden = false;
+    m.onclick = function (e) { if (e.target === m) close(); };
+    var b = box.querySelector(".btn"); if (b) b.focus();
+  }
+
+  /* reminders (Android app only) */
+  var lastRem = null;
+  function syncReminders() {
+    var n = window.GRIND && window.GRIND.notify;
+    if (!n || !S.loaded || !S.db) return;
+    var list = [], idx = cursor(), p = S.prefs, today = todayStr();
+    if (p.remindOn && mod("content") && cStart() && idx >= 0) {
+      var tm = (p.remindTime || "18:30").split(":"), now = Date.now(), it = CONTENT[idx];
+      for (var k = 0; k < 14; k++) {
+        var dt = parse(addDays(today, k)), at = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), +tm[0], +tm[1], 0, 0).getTime();
+        if (at <= now + 20000) continue;
+        if (k === 0 && doneToday()) continue;
+        list.push({ id: 100 + k, at: at, title: k === 0 ? "Today's content task" : "Your content task", body: k === 0 ? itemTitle(it) + (it.rest ? " (rest day: plan and edit)" : ": shoot, edit and post") : "Open Grind log to see today's task." });
+      }
+    }
+    var sig = JSON.stringify(list);
+    if (sig === lastRem) return;
+    lastRem = sig;
+    try { n.schedule(list).catch(function () {}); } catch (e) {}
+  }
+
+  function reminderCard() {
+    var on = !!S.prefs.remindOn, n = window.GRIND && window.GRIND.notify;
+    var tm = h("input", { type: "time", id: "remind-time", value: S.prefs.remindTime || "18:30", "aria-label": "Reminder time" });
+    tm.addEventListener("change", function () { if (/^\d\d:\d\d$/.test(tm.value)) { S.prefs.remindTime = tm.value; savePrefs(); lastRem = null; render(); } });
+    var toggle = h("button", { class: "opt", "aria-pressed": on ? "true" : "false", onclick: function () {
+      if (on) { S.prefs.remindOn = false; savePrefs(); lastRem = null; render(); return; }
+      if (!n) { toast("Reminders work in the Android app."); return; }
+      n.enable().then(function (ok) {
+        if (!ok) { toast("Allow notifications for Grind log in your phone settings."); return; }
+        S.prefs.remindOn = true; savePrefs(); lastRem = null; render(); toast("Reminder set for " + S.prefs.remindTime);
+      }).catch(function () { toast("Couldn't turn on reminders."); });
+    } }, h("span", { class: "box", text: "\u2713" }), h("span", {}, h("b", { text: "Remind me every day" }), h("span", { class: "s", text: "A notification with the day's task" })));
+    return h("section", { class: "card" }, h("div", { class: "head" }, h("h2", { text: "Daily reminder" })), toggle,
+      h("label", { class: "f timef" }, "Remind me at", tm),
+      !n ? h("div", { class: "sub", style: "margin-top:10px", text: "Reminders work in the Android app, not in a web browser." }) : null,
+      h("div", { class: "sub", style: "margin-top:10px", text: "Open the app now and then. It refreshes the next two weeks of reminders each time." }));
+  }
+
+  function recordCard() {
+    var st = contentStats(), l = dayList(), show = l.slice(-42), nodes = [];
+    var lead = show.length ? (parse(show[0][0]).getDay() + 6) % 7 : 0;
+    var grid = h("div", { class: "sqgrid" });
+    ["M", "T", "W", "T", "F", "S", "S"].forEach(function (w) { grid.append(h("span", { class: "wl", text: w })); });
+    for (var i = 0; i < lead; i++) grid.append(h("span", { class: "sq blank" }));
+    show.forEach(function (x) {
+      var lbl = { done: "all done", partial: "started, not finished", skipped: "skipped", today: "today, still open" }[x[1]];
+      grid.append(h("button", { class: "sq " + x[1], "aria-label": longDate(x[0]) + ": " + lbl, onclick: function () { toast(longDate(x[0]) + ": " + lbl); } }, x[1] === "done" ? "\u2713" : x[1] === "skipped" ? "\u00D7" : ""));
+    });
+    nodes.push(h("div", { class: "head" }, h("h2", { text: "Day record" }), h("span", { class: "label", text: st.days + (st.days === 1 ? " day" : " days") + " in" })),
+      h("div", { class: "stats" },
+        h("div", { class: "stat" }, h("div", { class: "num accent", text: String(st.done) }), h("div", { class: "label", text: "Days done" })),
+        h("div", { class: "stat" }, h("div", { class: "num", text: String(st.skipped) }), h("div", { class: "label", text: "Skipped" })),
+        h("div", { class: "stat" }, h("div", { class: "num", text: String(st.cur) }), h("div", { class: "label", text: "Streak" }))),
+      grid,
+      h("div", { class: "legend" }, h("span", {}, h("i", { class: "k-done" }), "Did the task"), h("span", {}, h("i", { class: "k-part" }), "Started"), h("span", {}, h("i", { class: "k-skip" }), "Skipped")));
+    return h("section", { class: "card" }, nodes);
+  }
+
+  function viewContent() {
+    var nodes = [], today = todayStr(), st = cStart();
+    if (!st) {
+      var dt = h("input", { type: "date", id: "cal-start", value: today, "aria-label": "Start date" });
+      nodes.push(h("section", { class: "card" }, h("div", { class: "head" }, h("h2", { text: "Instagram content calendar" })),
+        h("div", { class: "sub", style: "margin-bottom:14px", text: CONTENT.length + " days of posts: what to shoot, what to post and the caption. Do one day at a time. Skip a day and the task waits for you." }),
+        h("label", { class: "f" }, "First day", dt),
+        h("div", { class: "wnav" }, h("button", { class: "btn", onclick: function () { var v = dt.value || today; editContent(function (c) { c.start = v; }); S.fresh = true; render(); }, text: "Start the calendar" }))));
+      nodes.push(reminderCard());
+      return h("div", { class: "stack" }, nodes);
+    }
+    var idx = cursor(), ti = dayIdx(today), dn = doneCount(), pct = dn / CONTENT.length;
+    var behind = idx < 0 ? 0 : Math.max(0, ti - idx);
+    var sub = idx < 0 ? "Every post done" : ti < 0 ? "Starts " + longDate(st) : behind > 0 ? behind + (behind === 1 ? " day" : " days") + " behind. The task you missed is waiting." : doneToday() ? "On track. Today is done." : "On track";
+    nodes.push(h("section", { class: "card" }, h("div", { class: "hero" },
+      ring(pct, 96, String(dn), dn + " of " + CONTENT.length + " content days done"),
+      h("div", { class: "t" }, h("div", { class: "label", text: "Content calendar" }),
+        h("div", { class: "bigdate", text: dn + " / " + CONTENT.length }),
+        h("div", { class: "sub", text: sub })))));
+
+    if (idx < 0) {
+      nodes.push(h("section", { class: "card" }, h("div", { class: "head" }, h("h2", { text: "Calendar complete" })), h("div", { class: "sub", text: "You posted every planned day. Check the record below." })));
+    } else if (doneToday() && !S.ahead) {
+      var nx = CONTENT[idx];
+      nodes.push(h("section", { class: "card donecard" }, h("div", { class: "mcheck small" }, "\u2713"), h("h2", { text: "Today's task is done" }),
+        h("div", { class: "sub", style: "margin:6px 0 12px", text: "Next up: " + itemTitle(nx) + (ti >= 0 ? ", planned for " + longDate(addDays(st, idx)) : "") }),
+        h("button", { class: "btn ghost", onclick: function () { S.ahead = true; render(); }, text: "I'm ahead, start the next one" })));
+    } else {
+      nodes.push(itemCard(CONTENT[idx], idx, ti, st));
+    }
+
+    var upcoming = [], from = idx < 0 ? CONTENT.length : (doneToday() && !S.ahead ? idx : idx + 1);
+    for (var i = from; i < CONTENT.length; i++) if (!itemDone(CONTENT[i])) upcoming.push(CONTENT[i]);
+    if (upcoming.length) {
+      var shown = S.showAll ? upcoming : upcoming.slice(0, 5);
+      var uc = h("section", { class: "card" }, h("div", { class: "head" }, h("h2", { text: "Coming up" }), h("span", { class: "label", text: upcoming.length + " left" })));
+      shown.forEach(function (it) {
+        uc.append(h("div", { class: "up" }, h("span", { class: "k", text: String(it.n) }), h("span", { class: "tt" }, h("b", { text: itemTitle(it) }), h("span", { class: "s", text: it.rest ? "Rest day: plan and edit" : it.training })), h("span", { class: "dt", text: shortDate(projDate(it)) })));
+      });
+      if (upcoming.length > 5) uc.append(h("button", { class: "linkbtn", onclick: function () { S.showAll = !S.showAll; render(); }, text: S.showAll ? "Show fewer" : "Show all " + upcoming.length }));
+      nodes.push(uc);
+    }
+    nodes.push(recordCard(), reminderCard());
+    if (dn > 0) nodes.push(h("button", { class: "linkbtn", onclick: undoLast, text: "Undo the last finished day" }));
+    return h("div", { class: "stack" }, nodes);
+  }
+
+  function itemCard(it, idx, ti, st) {
+    var d = CD()[it.id] || {}, behind = Math.max(0, ti - idx), card = h("section", { class: "card citem" });
+    card.append(h("div", { class: "chipline", style: "margin:0 0 10px" },
+      h("span", { class: "pill", text: it.rest ? "Rest day" : it.training }),
+      behind > 0 ? h("span", { class: "pill warn", text: "Carried over \u00B7 " + behind + (behind === 1 ? " day" : " days") + " late" }) : h("span", { class: "pill muted", text: "Day " + it.n + " of " + CONTENT.length })),
+      h("div", { class: "label", text: ti === idx ? "Today's task" : "Your next task" }),
+      h("div", { class: "ctitle", text: itemTitle(it) }),
+      h("div", { class: "sub", text: "Planned for " + longDate(addDays(st, idx)) }));
+    var row = function (key, label, detail) {
+      var on = !!d[key];
+      return h("div", { class: "task" + pk("p" + it.id + key) },
+        h("button", { class: "tick" + pk("t" + it.id + key), "aria-pressed": on ? "true" : "false", "aria-label": label, onclick: function () { toggleRow(it, key); }, text: "\u2713" }),
+        h("div", { class: "body" }, h("div", { class: "txt" + (on ? " done" : ""), text: label }), h("div", { class: "sub", text: detail })));
+    };
+    var list = h("div", { class: "plist" }, row("s", it.rest ? "Plan and edit" : "Shoot and prep", it.prep));
+    if (!it.rest) list.append(row("p", "Post: " + it.post, "Upload at 7:30 PM"));
+    card.append(list);
+    if (!it.rest) card.append(h("div", { class: "caption" }, h("div", { class: "label", text: "Caption idea" }), h("div", { class: "ctext", text: it.hook }), h("button", { class: "linkbtn", onclick: function () { copyText(it.hook); }, text: "Copy caption" })));
+    else card.append(h("div", { class: "caption" }, h("div", { class: "label", text: "This week" }), h("div", { class: "ctext", text: it.hook })));
+    return card;
   }
 
   /* ---------- routing and boot ---------- */
@@ -817,6 +1056,12 @@
     refs.spends = base.collection("spends");
     refs.diet = base.collection("diet");
     refs.profile = db.doc("data/users/" + id + "/profile");
+    refs.content = db.doc("data/users/" + id + "/content");
+    refs.content.onSnapshot(function (snap) {
+      if (!busy("content")) S.content = snap.exists ? snap.data() : null;
+      mark("content");
+      render();
+    }, function () { mark("content"); toast("Lost connection to your content calendar."); });
     refs.profile.onSnapshot(function (snap) {
       if (!busy("profile")) S.profile = snap.exists ? snap.data() : null;
       mark("profile");
@@ -829,7 +1074,7 @@
       render();
     }, function () { mark("goals"); toast("Lost connection to your goals."); });
     refs.prefs.onSnapshot(function (snap) {
-      if (snap.exists && !busy("prefs")) { var d = snap.data(); S.prefs = { kcal: num(d.kcal), protein: num(d.protein), budget: num(d.budget), pref: d.pref || "any" }; }
+      if (snap.exists && !busy("prefs")) { var d = snap.data(); S.prefs = { kcal: num(d.kcal), protein: num(d.protein), budget: num(d.budget), pref: d.pref || "any", remindOn: !!d.remindOn, remindTime: /^\d\d:\d\d$/.test(d.remindTime || "") ? d.remindTime : "18:30" }; }
       mark("prefs");
       render();
     }, function () { mark("prefs"); toast("Lost connection to your settings."); });

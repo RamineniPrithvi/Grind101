@@ -2,6 +2,7 @@
 // against (use("db"), use("user"), use("sample")), so the app code stays the same.
 import { Capacitor } from "@capacitor/core";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { initializeApp } from "firebase/app";
 import { getAuth, initializeAuth, indexedDBLocalPersistence, GoogleAuthProvider, signInWithPopup, signInWithCredential, onAuthStateChanged, signOut } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, limit as fsLimit } from "firebase/firestore";
@@ -72,7 +73,26 @@ export async function initBackend() {
       return null;
     }
   };
-  window.GRIND = { signOut: async () => { try { if (native) await FirebaseAuthentication.signOut(); } catch (e) { /* ignore */ } await signOut(auth); location.reload(); } };
+  const notify = native ? {
+    // Ask for permission to show notifications. Resolves true if allowed.
+    async enable() {
+      let p = await LocalNotifications.checkPermissions();
+      if (p.display !== "granted") p = await LocalNotifications.requestPermissions();
+      return p.display === "granted";
+    },
+    // Replace all scheduled reminders with this list: [{id, at (ms), title, body}]
+    async schedule(list) {
+      const p = await LocalNotifications.checkPermissions();
+      const pending = await LocalNotifications.getPending();
+      if (pending.notifications.length) await LocalNotifications.cancel({ notifications: pending.notifications });
+      if (!list.length || p.display !== "granted") return;
+      try { await LocalNotifications.createChannel({ id: "daily", name: "Daily reminder", description: "Your daily content task", importance: 4, visibility: 1 }); } catch (e) { /* older Android */ }
+      await LocalNotifications.schedule({
+        notifications: list.map((x) => ({ id: x.id, title: x.title, body: x.body, channelId: "daily", smallIcon: "ic_stat_log", iconColor: "#FF5A1F", schedule: { at: new Date(x.at), allowWhileIdle: true } }))
+      });
+    }
+  } : null;
+  window.GRIND = { notify, signOut: async () => { try { if (native) await FirebaseAuthentication.signOut(); } catch (e) { /* ignore */ } await signOut(auth); location.reload(); } };
 
   async function signIn() {
     if (native) {
